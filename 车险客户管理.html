@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>车险客户管理系统</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#f0f2f5; color:#333; }
+.header { background:linear-gradient(135deg, #1a73e8, #0d47a1); color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; }
+.header h1 { font-size:20px; }
+.tabs { display:flex; gap:4px; background:#fff; padding:0 24px; box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+.tab { padding:12px 20px; cursor:pointer; border-bottom:2px solid transparent; font-size:14px; color:#666; transition:.2s; }
+.tab:hover { color:#1a73e8; }
+.tab.active { color:#1a73e8; border-bottom-color:#1a73e8; font-weight:600; }
+.content { padding:20px 24px; max-width:1400px; margin:0 auto; }
+.panel { display:none; }
+.panel.active { display:block; }
+
+/* 统计卡片 */
+.stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:16px; margin-bottom:24px; }
+.stat-card { background:#fff; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.08); }
+.stat-card .num { font-size:32px; font-weight:700; color:#1a73e8; }
+.stat-card .label { font-size:13px; color:#999; margin-top:4px; }
+
+/* 工具栏 */
+.toolbar { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; align-items:center; }
+.toolbar input, .toolbar select { padding:8px 12px; border:1px solid #ddd; border-radius:6px; font-size:14px; }
+.toolbar input { flex:1; min-width:200px; }
+.toolbar select { min-width:120px; }
+.btn { padding:8px 16px; border:none; border-radius:6px; cursor:pointer; font-size:14px; transition:.2s; }
+.btn-primary { background:#1a73e8; color:#fff; }
+.btn-primary:hover { background:#1557b0; }
+.btn-success { background:#0f9d58; color:#fff; }
+.btn-success:hover { background:#0b8043; }
+.btn-warning { background:#f9ab00; color:#fff; }
+.btn-warning:hover { background:#d49000; }
+.btn-danger { background:#ea4335; color:#fff; }
+.btn-danger:hover { background:#c5221f; }
+.btn-outline { background:#fff; color:#1a73e8; border:1px solid #1a73e8; }
+
+/* 表格 */
+.table-wrap { background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.08); overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+th { background:#fafafa; padding:12px; text-align:left; border-bottom:2px solid #e8e8e8; font-weight:600; white-space:nowrap; }
+td { padding:10px 12px; border-bottom:1px solid #f0f0f0; }
+tr:hover { background:#f8f9ff; }
+.tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; }
+.tag-hot { background:#fce8e6; color:#c5221f; }
+.tag-warm { background:#fef7e0; color:#e37400; }
+.tag-cold { background:#e8f0fe; color:#1967d2; }
+.tag-deal { background:#e6f4ea; color:#137333; }
+.tag-expire { background:#fce8e6; color:#c5221f; font-weight:600; }
+
+/* 弹窗 */
+.modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.4); z-index:1000; justify-content:center; align-items:center; }
+.modal.show { display:flex; }
+.modal-content { background:#fff; border-radius:12px; width:90%; max-width:650px; max-height:85vh; overflow-y:auto; padding:24px; }
+.modal-content h2 { margin-bottom:20px; font-size:18px; }
+.form-row { display:flex; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+.form-group { display:flex; flex-direction:column; gap:4px; flex:1; min-width:140px; }
+.form-group label { font-size:12px; color:#666; font-weight:500; }
+.form-group input, .form-group select, .form-group textarea { padding:8px 12px; border:1px solid #ddd; border-radius:6px; font-size:14px; }
+.form-group textarea { resize:vertical; min-height:60px; }
+
+/* 提醒标记 */
+.reminder-badge { position:relative; }
+.reminder-badge::after { content:''; width:8px; height:8px; background:#ea4335; border-radius:50%; position:absolute; top:2px; right:-4px; }
+
+.empty { text-align:center; padding:40px; color:#999; }
+.empty span { font-size:48px; display:block; margin-bottom:12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🚗 车险客户管理系统</h1>
+  <span id="currentDate"></span>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('dashboard')">📊 工作台</div>
+  <div class="tab" onclick="switchTab('customers')">👥 客户列表</div>
+  <div class="tab" onclick="switchTab('reminders')">⏰ 回访提醒</div>
+  <div class="tab" onclick="switchTab('scripts')">📋 话术模板</div>
+</div>
+
+<div class="content">
+
+<!-- 工作台 -->
+<div id="dashboard" class="panel active">
+  <div class="stats" id="statsCards"></div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+    <div class="table-wrap">
+      <h3 style="padding:12px; font-size:14px; border-bottom:1px solid #f0f0f0;">📌 今日待回访 (<span id="todayCount">0</span>)</h3>
+      <div id="todayReminders" style="max-height:300px; overflow-y:auto;"></div>
+    </div>
+    <div class="table-wrap">
+      <h3 style="padding:12px; font-size:14px; border-bottom:1px solid #f0f0f0;">⚡ 7天内保险到期</h3>
+      <div id="expiringSoon" style="max-height:300px; overflow-y:auto;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 客户列表 -->
+<div id="customers" class="panel">
+  <div class="toolbar">
+    <input type="text" id="searchInput" placeholder="🔍 搜索姓名、电话、车牌..." oninput="renderCustomers()">
+    <select id="statusFilter" onchange="renderCustomers()">
+      <option value="all">全部状态</option>
+      <option value="新客户">新客户</option>
+      <option value="跟进中">跟进中</option>
+      <option value="有意向">有意向</option>
+      <option value="已成交">已成交</option>
+      <option value="已失效">已失效</option>
+    </select>
+    <select id="expireFilter" onchange="renderCustomers()">
+      <option value="all">到期时间</option>
+      <option value="7">7天内到期</option>
+      <option value="15">15天内到期</option>
+      <option value="30">30天内到期</option>
+      <option value="overdue">已过期</option>
+    </select>
+    <button class="btn btn-primary" onclick="openAddCustomer()">+ 新增客户</button>
+    <button class="btn btn-outline" onclick="exportData()">📥 导出数据</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>姓名</th><th>电话</th><th>车牌号</th><th>车型</th>
+        <th>保险公司</th><th>到期日</th><th>预估保费</th>
+        <th>状态</th><th>最近跟进</th><th>操作</th>
+      </tr></thead>
+      <tbody id="customerTable"></tbody>
+    </table>
+    <div id="emptyCustomer" class="empty" style="display:none;"><span>📭</span>暂无客户数据，点击"新增客户"开始</div>
+  </div>
+</div>
+
+<!-- 回访提醒 -->
+<div id="reminders" class="panel">
+  <div class="toolbar">
+    <button class="btn btn-primary" onclick="openAddReminder()">+ 添加提醒</button>
+    <select id="reminderFilter" onchange="renderReminders()">
+      <option value="all">全部</option><option value="pending">待处理</option><option value="done">已完成</option>
+    </select>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>客户</th><th>提醒日期</th><th>提醒内容</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="reminderTable"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 话术模板 -->
+<div id="scripts" class="panel">
+  <div id="scriptsContent"></div>
+</div>
+
+</div>
+
+<!-- 新增/编辑客户弹窗 -->
+<div class="modal" id="customerModal">
+  <div class="modal-content">
+    <h2 id="modalTitle">新增客户</h2>
+    <div class="form-row">
+      <div class="form-group"><label>姓名 *</label><input id="cName" placeholder="客户姓名"></div>
+      <div class="form-group"><label>电话 *</label><input id="cPhone" placeholder="手机号码"></div>
+      <div class="form-group"><label>性别</label><select id="cGender"><option>男</option><option>女</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>车牌号</label><input id="cPlate" placeholder="例：京A12345"></div>
+      <div class="form-group"><label>车型</label><input id="cCarModel" placeholder="例：大众朗逸 2023款"></div>
+      <div class="form-group"><label>车辆用途</label><select id="cUsage"><option>家用</option><option>营运</option><option>公司用车</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>当前保险公司</label><input id="cCurrentIns" placeholder="例：人保/平安/太平洋"></div>
+      <div class="form-group"><label>保险到期日</label><input type="date" id="cExpireDate"></div>
+      <div class="form-group"><label>预估保费</label><input id="cPremium" placeholder="元" type="number"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>状态</label><select id="cStatus"><option>新客户</option><option>跟进中</option><option>有意向</option><option>已成交</option><option>已失效</option></select></div>
+      <div class="form-group"><label>客户来源</label><select id="cSource"><option>网络线索</option><option>老客户转介绍</option><option>续保客户</option><option>主动呼入</option><option>其他</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label>备注</label><textarea id="cNote" placeholder="客户需求、异议等记录..."></textarea></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>跟进记录</label><textarea id="cFollowUp" placeholder="最近一次跟进情况..."></textarea></div>
+    </div>
+    <div class="form-row" style="justify-content:flex-end; gap:8px; margin-top:16px;">
+      <button class="btn btn-outline" onclick="closeModal('customerModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveCustomer()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 新增提醒弹窗 -->
+<div class="modal" id="reminderModal">
+  <div class="modal-content">
+    <h2>添加回访提醒</h2>
+    <div class="form-row">
+      <div class="form-group"><label>选择客户</label><select id="rCustomer"></select></div>
+      <div class="form-group"><label>提醒日期 *</label><input type="date" id="rDate"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label>提醒内容</label><textarea id="rContent" placeholder="回访目的、注意事项..."></textarea></div>
+    </div>
+    <div class="form-row" style="justify-content:flex-end; gap:8px; margin-top:16px;">
+      <button class="btn btn-outline" onclick="closeModal('reminderModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveReminder()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== 数据存储 ==========
+function loadData() {
+  const d = localStorage.getItem('carInsuranceData');
+  return d ? JSON.parse(d) : { customers: [], reminders: [] };
+}
+function saveData(data) { localStorage.setItem('carInsuranceData', JSON.stringify(data)); }
+
+// ========== 初始化示例数据 ==========
+function initSampleData() {
+  const data = loadData();
+  if (data.customers.length === 0) {
+    const sampleCustomers = [
+      { id:1, name:'张伟', phone:'138****6789', gender:'男', plate:'京A88888', carModel:'大众朗逸 2023款', usage:'家用', currentIns:'人保', expireDate:'2026-05-20', premium:3200, status:'跟进中', source:'网络线索', note:'去年出险一次，对价格敏感', followUp:'2026-05-04 已报价3200，客户说再对比', followUpDate:'2026-05-04' },
+      { id:2, name:'李芳', phone:'139****8901', gender:'女', plate:'沪B66666', carModel:'丰田卡罗拉 2022款', usage:'家用', currentIns:'平安', expireDate:'2026-05-10', premium:2800, status:'有意向', source:'续保客户', note:'连续3年未出险，可打7折', followUp:'2026-05-03 客户有意向，等老公决定', followUpDate:'2026-05-03' },
+      { id:3, name:'王强', phone:'136****0123', gender:'男', plate:'粤C12345', carModel:'比亚迪秦PLUS 2024款', usage:'营运', currentIns:'太平洋', expireDate:'2026-05-08', premium:5500, status:'新客户', source:'主动呼入', note:'网约车司机，需要营运险', followUp:'2026-05-04 首次联系，发了方案', followUpDate:'2026-05-04' },
+      { id:4, name:'赵丽', phone:'135****4567', gender:'女', plate:'苏D55555', carModel:'宝马3系 2023款', usage:'家用', currentIns:'人保', expireDate:'2026-06-15', premium:6500, status:'已成交', source:'老客户转介绍', note:'高端客户，注重服务质量', followUp:'2026-04-28 已签单', followUpDate:'2026-04-28' },
+      { id:5, name:'陈刚', phone:'137****7890', gender:'男', plate:'浙E99999', carModel:'五菱宏光 2021款', usage:'公司用车', currentIns:'大地', expireDate:'2026-05-03', premium:1800, status:'已失效', source:'网络线索', note:'已过期，联系不上', followUp:'2026-05-01 电话无人接听', followUpDate:'2026-05-01' },
+    ];
+    const sampleReminders = [
+      { id:1, customerId:1, customerName:'张伟', date:'2026-05-06', content:'回访确认报价意向', status:'pending' },
+      { id:2, customerId:2, customerName:'李芳', date:'2026-05-07', content:'跟进李芳老公意见', status:'pending' },
+      { id:3, customerId:3, customerName:'王强', date:'2026-05-05', content:'王强方案确认，今天回访', status:'pending' },
+    ];
+    data.customers = sampleCustomers;
+    data.reminders = sampleReminders;
+    saveData(data);
+  }
+  return data;
+}
+
+// ========== 全局状态 ==========
+let currentData = initSampleData();
+let editingCustomerId = null;
+
+// ========== 页面切换 ==========
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`[onclick="switchTab('${name}')"]`).classList.add('active');
+  document.getElementById(name).classList.add('active');
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'customers') renderCustomers();
+  if (name === 'reminders') renderReminders();
+  if (name === 'scripts') renderScripts();
+}
+
+// ========== 仪表盘 ==========
+function renderDashboard() {
+  const data = loadData();
+  const today = new Date().toISOString().split('T')[0];
+  const weekLater = new Date(Date.now() + 7*86400000).toISOString().split('T')[0];
+
+  const total = data.customers.length;
+  const deals = data.customers.filter(c => c.status === '已成交').length;
+  const prospects = data.customers.filter(c => c.status === '有意向').length;
+  const todayReminders = data.reminders.filter(r => r.status === 'pending' && r.date === today);
+  const expiring = data.customers.filter(c => c.expireDate && c.expireDate <= weekLater && c.expireDate >= today && c.status !== '已失效');
+
+  document.getElementById('statsCards').innerHTML = `
+    <div class="stat-card"><div class="num">${total}</div><div class="label">总客户数</div></div>
+    <div class="stat-card"><div class="num">${deals}</div><div class="label">已成交</div></div>
+    <div class="stat-card"><div class="num">${prospects}</div><div class="label">高意向客户</div></div>
+    <div class="stat-card"><div class="num">${expiring.length}</div><div class="label">7天内到期</div></div>
+    <div class="stat-card"><div class="num">${todayReminders.length}</div><div class="label">今日待回访</div></div>
+  `;
+
+  document.getElementById('todayCount').textContent = todayReminders.length;
+  document.getElementById('todayReminders').innerHTML = todayReminders.length === 0
+    ? '<div style="padding:20px;text-align:center;color:#999;">✅ 今日无待回访</div>'
+    : `<table>${todayReminders.map(r => `<tr><td>${r.customerName}</td><td>${r.content}</td><td><button class="btn btn-success" style="padding:4px 10px;font-size:12px;" onclick="completeReminder(${r.id})">完成</button></td></tr>`).join('')}</table>`;
+
+  document.getElementById('expiringSoon').innerHTML = expiring.length === 0
+    ? '<div style="padding:20px;text-align:center;color:#999;">✅ 暂无即将到期客户</div>'
+    : `<table>${expiring.map(c => `<tr><td>${c.name}</td><td>${c.phone}</td><td>${c.carModel}</td><td><span class="tag tag-expire">${c.expireDate}</span></td></tr>`).join('')}</table>`;
+}
+
+// ========== 客户列表 ==========
+function renderCustomers() {
+  const data = loadData();
+  const search = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const statusFilter = document.getElementById('statusFilter')?.value || 'all';
+  const expireFilter = document.getElementById('expireFilter')?.value || 'all';
+
+  let customers = data.customers.filter(c => {
+    if (search && !`${c.name}${c.phone}${c.plate}${c.carModel}`.toLowerCase().includes(search)) return false;
+    if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+    if (expireFilter !== 'all') {
+      if (!c.expireDate) return false;
+      const days = Math.ceil((new Date(c.expireDate) - new Date()) / 86400000);
+      if (expireFilter === '7' && days > 7) return false;
+      if (expireFilter === '15' && days > 15) return false;
+      if (expireFilter === '30' && days > 30) return false;
+      if (expireFilter === 'overdue' && days >= 0) return false;
+    }
+    return true;
+  });
+
+  const statusTag = { '新客户':'tag-cold','跟进中':'tag-warm','有意向':'tag-hot','已成交':'tag-deal','已失效':'' };
+  document.getElementById('customerTable').innerHTML = customers.map(c => `
+    <tr>
+      <td><strong>${c.name}</strong></td>
+      <td>${c.phone}</td>
+      <td>${c.plate || '-'}</td>
+      <td>${c.carModel || '-'}</td>
+      <td>${c.currentIns || '-'}</td>
+      <td>${c.expireDate ? `<span class="tag ${new Date(c.expireDate) < new Date() ? 'tag-expire' : ''}">${c.expireDate}</span>` : '-'}</td>
+      <td>${c.premium ? '¥'+c.premium : '-'}</td>
+      <td><span class="tag ${statusTag[c.status]||''}">${c.status}</span></td>
+      <td style="font-size:12px;color:#999;">${c.followUp || '-'}</td>
+      <td>
+        <button class="btn btn-outline" style="padding:4px 10px;font-size:12px;" onclick="editCustomer(${c.id})">编辑</button>
+        <button class="btn btn-danger" style="padding:4px 10px;font-size:12px;" onclick="deleteCustomer(${c.id})">删除</button>
+      </td>
+    </tr>
+  `).join('');
+  document.getElementById('emptyCustomer').style.display = customers.length === 0 ? 'block' : 'none';
+  currentData = data;
+}
+
+function openAddCustomer() {
+  editingCustomerId = null;
+  document.getElementById('modalTitle').textContent = '新增客户';
+  ['cName','cPhone','cPlate','cCarModel','cCurrentIns','cPremium','cNote','cFollowUp'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('cExpireDate').value = '';
+  document.getElementById('cStatus').value = '新客户';
+  document.getElementById('customerModal').classList.add('show');
+}
+
+function editCustomer(id) {
+  const c = currentData.customers.find(c => c.id === id);
+  if (!c) return;
+  editingCustomerId = id;
+  document.getElementById('modalTitle').textContent = '编辑客户';
+  document.getElementById('cName').value = c.name;
+  document.getElementById('cPhone').value = c.phone;
+  document.getElementById('cGender').value = c.gender || '男';
+  document.getElementById('cPlate').value = c.plate || '';
+  document.getElementById('cCarModel').value = c.carModel || '';
+  document.getElementById('cUsage').value = c.usage || '家用';
+  document.getElementById('cCurrentIns').value = c.currentIns || '';
+  document.getElementById('cExpireDate').value = c.expireDate || '';
+  document.getElementById('cPremium').value = c.premium || '';
+  document.getElementById('cStatus').value = c.status;
+  document.getElementById('cSource').value = c.source || '网络线索';
+  document.getElementById('cNote').value = c.note || '';
+  document.getElementById('cFollowUp').value = c.followUp || '';
+  document.getElementById('customerModal').classList.add('show');
+}
+
+function saveCustomer() {
+  const name = document.getElementById('cName').value.trim();
+  const phone = document.getElementById('cPhone').value.trim();
+  if (!name || !phone) { alert('请填写姓名和电话'); return; }
+
+  const data = loadData();
+  const customer = {
+    name, phone,
+    gender: document.getElementById('cGender').value,
+    plate: document.getElementById('cPlate').value.trim(),
+    carModel: document.getElementById('cCarModel').value.trim(),
+    usage: document.getElementById('cUsage').value,
+    currentIns: document.getElementById('cCurrentIns').value.trim(),
+    expireDate: document.getElementById('cExpireDate').value,
+    premium: parseInt(document.getElementById('cPremium').value) || 0,
+    status: document.getElementById('cStatus').value,
+    source: document.getElementById('cSource').value,
+    note: document.getElementById('cNote').value.trim(),
+    followUp: document.getElementById('cFollowUp').value.trim(),
+    followUpDate: new Date().toISOString().split('T')[0]
+  };
+
+  if (editingCustomerId) {
+    const idx = data.customers.findIndex(c => c.id === editingCustomerId);
+    if (idx >= 0) { customer.id = editingCustomerId; data.customers[idx] = customer; }
+  } else {
+    customer.id = Date.now();
+    data.customers.push(customer);
+  }
+
+  saveData(data);
+  closeModal('customerModal');
+  renderCustomers();
+  renderDashboard();
+}
+
+function deleteCustomer(id) {
+  if (!confirm('确定删除该客户？')) return;
+  const data = loadData();
+  data.customers = data.customers.filter(c => c.id !== id);
+  data.reminders = data.reminders.filter(r => r.customerId !== id);
+  saveData(data);
+  renderCustomers();
+  renderDashboard();
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+// ========== 回访提醒 ==========
+function renderReminders() {
+  const data = loadData();
+  const filter = document.getElementById('reminderFilter')?.value || 'all';
+  let reminders = data.reminders;
+  if (filter === 'pending') reminders = reminders.filter(r => r.status === 'pending');
+  if (filter === 'done') reminders = reminders.filter(r => r.status === 'done');
+  reminders.sort((a,b) => a.date.localeCompare(b.date));
+
+  document.getElementById('reminderTable').innerHTML = reminders.map(r => `
+    <tr>
+      <td>${r.customerName}</td>
+      <td>${r.date}</td>
+      <td>${r.content}</td>
+      <td>${r.status === 'pending' ? '<span class="tag tag-hot">待处理</span>' : '<span class="tag tag-deal">已完成</span>'}</td>
+      <td>
+        ${r.status === 'pending' ? `<button class="btn btn-success" style="padding:4px 10px;font-size:12px;" onclick="completeReminder(${r.id})">完成</button>` : ''}
+        <button class="btn btn-danger" style="padding:4px 10px;font-size:12px;" onclick="deleteReminder(${r.id})">删除</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function openAddReminder() {
+  const data = loadData();
+  document.getElementById('rCustomer').innerHTML = data.customers.map(c => `<option value="${c.id}">${c.name} - ${c.phone}</option>`).join('');
+  document.getElementById('rDate').value = new Date().toISOString().split('T')[0];
+  document.getElementById('rContent').value = '';
+  document.getElementById('reminderModal').classList.add('show');
+}
+
+function saveReminder() {
+  const data = loadData();
+  const customerId = parseInt(document.getElementById('rCustomer').value);
+  const customer = data.customers.find(c => c.id === customerId);
+  data.reminders.push({
+    id: Date.now(),
+    customerId,
+    customerName: customer ? customer.name : '',
+    date: document.getElementById('rDate').value,
+    content: document.getElementById('rContent').value.trim(),
+    status: 'pending'
+  });
+  saveData(data);
+  closeModal('reminderModal');
+  renderReminders();
+}
+
+function completeReminder(id) {
+  const data = loadData();
+  const r = data.reminders.find(r => r.id === id);
+  if (r) r.status = 'done';
+  saveData(data);
+  renderReminders();
+  renderDashboard();
+}
+
+function deleteReminder(id) {
+  const data = loadData();
+  data.reminders = data.reminders.filter(r => r.id !== id);
+  saveData(data);
+  renderReminders();
+  renderDashboard();
+}
+
+// ========== 话术模板 ==========
+function renderScripts() {
+  const scripts = [
+    {
+      title: '📞 开场白话术',
+      scenarios: [
+        { name:'首次致电', script:'您好，请问是{客户姓名}先生/女士吗？我是XX保险的车险顾问，看到您的车险即将到期，想帮您做一个报价参考，不强制购买，方便聊两分钟吗？' },
+        { name:'续保回访', script:'{客户姓名}先生/女士您好，我是XX保险的顾问，您去年的车险是在我们这边办的，马上到期了，今年给您出了新的优惠方案，方便给您介绍一下吗？' },
+        { name:'转介绍开场', script:'您好，我是您朋友{介绍人}的车险顾问，他推荐我跟您联系，说您的车险也快到期了。我这边可以帮您做个比价，方便了解一下您现在的保险情况吗？' },
+      ]
+    },
+    {
+      title: '🚫 常见异议处理',
+      scenarios: [
+        { name:'"已经买了"', script:'好的，请问方便透露买的哪家、多少钱吗？我可以帮您看看有没有买贵了。如果确实划算，您下次续保也可以找我做个比较。' },
+        { name:'"太贵了"', script:'理解，报价确实比您预期高。我帮您分析一下：这个价格包含了{具体保障}，比基础方案多了{差异点}。当然如果您预算有限，我也可以给您调整方案，您看哪个保障可以取舍？' },
+        { name:'"我再考虑考虑"', script:'没问题，买保险确实需要多比较。您主要考虑哪方面呢？是价格、保障内容、还是理赔服务？我针对性地给您解答，帮您节约时间。' },
+        { name:'"我在比价"', script:'能理解，货比三家很正常。方便告诉我其他家报了多少吗？我可以看看能不能匹配或者帮您分析各家方案的差异点，帮您做出最好的选择。' },
+        { name:'"理赔太麻烦"', script:'这个您放心，我们公司现在有{快速理赔/app报案}服务，小额案件最快{XX}小时到账。而且我作为您的专属顾问，出险可以直接联系我，我全程协助您处理。' },
+        { name:'"我开车很小心"', script:'您驾驶习惯好确实是优势！但路上情况复杂，有时候不是我们小心就能避免的。车险买的是一份安心，万一遇到问题，不用自己承担全部费用。' },
+      ]
+    },
+    {
+      title: '✅ 促成成交话术',
+      scenarios: [
+        { name:'限时优惠', script:'目前这个报价中包含一个限时优惠活动，{具体优惠内容}，这个月{日期}前投保可以享受。要不我今天帮您把手续办了？' },
+        { name:'到期紧迫', script:'您的保险{到期日}就到期了，如果不及时续保会脱保，到时候不仅没有保障，重新投保保费还会上涨。要不我现在就帮您出了？' },
+        { name:'确认关单', script:'好的，我这边确认一下：{车型}，投保险种{险种列表}，保费总计{金额}元。那我现在帮您出单，电子保单会发到您手机上，您看可以吗？' },
+      ]
+    },
+    {
+      title: '💡 增值服务话术',
+      scenarios: [
+        { name:'推荐驾乘险', script:'对了，除了基础车险，我们还有一个驾乘意外险，一年只要{XX}元，保障您和乘客意外伤害，很多客户都会带一份。您需要了解一下吗？' },
+        { name:'转介绍邀请', script:'感谢您的信任！您身边如果有朋友车险快到期的，方便帮我推荐一下吗？我跟进的时候会说是您介绍的，不会让您为难。' },
+      ]
+    },
+  ];
+
+  document.getElementById('scriptsContent').innerHTML = scripts.map(s => `
+    <div style="background:#fff; border-radius:8px; padding:20px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,0.08);">
+      <h3 style="margin-bottom:16px; font-size:16px;">${s.title}</h3>
+      ${s.scenarios.map(sc => `
+        <div style="margin-bottom:12px; padding:12px; background:#f8f9fa; border-radius:6px; border-left:3px solid #1a73e8;">
+          <div style="font-weight:600; font-size:13px; color:#1a73e8; margin-bottom:6px;">📌 ${sc.name}</div>
+          <div style="font-size:14px; line-height:1.8; color:#333;">${sc.script}</div>
+          <button class="btn btn-outline" style="margin-top:8px; padding:4px 10px; font-size:11px;" onclick="copyText(\`${sc.script.replace(/`/g, '\\`')}\`)">📋 复制</button>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => alert('已复制到剪贴板'));
+}
+
+// ========== 导出数据 ==========
+function exportData() {
+  const data = loadData();
+  let csv = '\uFEFF姓名,电话,车牌,车型,保险公司,到期日,保费,状态,来源,备注,最近跟进\n';
+  data.customers.forEach(c => {
+    csv += `${c.name},${c.phone},${c.plate},${c.carModel},${c.currentIns},${c.expireDate},${c.premium},${c.status},${c.source},${c.note},${c.followUp}\n`;
+  });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `车险客户数据_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+}
+
+// ========== 初始化 ==========
+document.getElementById('currentDate').textContent = new Date().toLocaleDateString('zh-CN', { year:'numeric', month:'long', day:'numeric', weekday:'long' });
+renderDashboard();
+
+// 关闭弹窗(点击背景)
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', function(e) { if (e.target === this) this.classList.remove('show'); });
+});
+</script>
+</body>
+</html>
